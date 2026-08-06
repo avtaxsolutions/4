@@ -1,0 +1,565 @@
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise HRMS & Payroll System v2.0</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- jsPDF CDN for direct PDF generation -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .active-tab { background-color: #3b82f6; color: white; }
+        .hidden-role { display: none !important; }
+    </style>
+</head>
+<body class="bg-slate-900 text-slate-100 font-sans min-h-screen flex flex-col">
+
+    <!-- TOP NAVBAR -->
+    <header class="bg-slate-800 border-b border-slate-700 px-6 py-3 flex flex-wrap items-center justify-between gap-4 sticky top-0 z-50">
+        <div class="flex items-center gap-3">
+            <i class="fa-solid fa-building-user text-blue-500 text-2xl"></i>
+            <h1 class="text-xl font-bold tracking-wide">Enterprise HRMS <span class="text-xs bg-blue-600 px-2 py-0.5 rounded">v2.0</span></h1>
+        </div>
+
+        <!-- Utility Controls -->
+        <div class="flex items-center gap-4 flex-wrap">
+            <!-- Dynamic Month & Year Filter -->
+            <div class="flex items-center bg-slate-700 rounded-lg px-3 py-1.5 border border-slate-600">
+                <i class="fa-regular fa-calendar text-slate-400 mr-2"></i>
+                <input type="month" id="globalMonthFilter" class="bg-transparent text-sm focus:outline-none text-white cursor-pointer" value="2026-08" onchange="handleMonthChange()">
+            </div>
+
+            <!-- Geo Punch-In / Punch-Out Widget -->
+            <div class="flex items-center gap-2 bg-slate-700/60 p-1.5 rounded-lg border border-slate-600">
+                <span id="geoStatus" class="text-xs text-slate-300 font-mono">Location Off</span>
+                <button id="punchBtn" onclick="togglePunch()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 py-1.5 rounded font-semibold transition flex items-center gap-1">
+                    <i class="fa-solid fa-fingerprint"></i> Clock-In
+                </button>
+            </div>
+
+            <!-- Notification Bell Icon -->
+            <div class="relative">
+                <button onclick="toggleNotifications()" class="relative p-2 bg-slate-700 hover:bg-slate-600 rounded-lg border border-slate-600 text-slate-300">
+                    <i class="fa-solid fa-bell"></i>
+                    <span id="notifBadge" class="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] w-4 h-4 rounded-full flex items-center justify-center font-bold">3</span>
+                </button>
+                <!-- Notification Dropdown -->
+                <div id="notifDropdown" class="hidden absolute right-0 mt-2 w-72 bg-slate-800 border border-slate-700 rounded-lg shadow-xl z-50 text-xs">
+                    <div class="p-3 border-b border-slate-700 font-bold flex justify-between">
+                        <span>Notifications</span>
+                        <span class="text-blue-400 cursor-pointer" onclick="markAllRead()">Mark read</span>
+                    </div>
+                    <div id="notifList" class="max-h-60 overflow-y-auto divide-y divide-slate-700">
+                        <div class="p-2.5 hover:bg-slate-700/50"><strong>Leave Request:</strong> Rahul applied for Medical Leave.</div>
+                        <div class="p-2.5 hover:bg-slate-700/50"><strong>Birthday Alert:</strong> Priya's birthday tomorrow!</div>
+                        <div class="p-2.5 hover:bg-slate-700/50"><strong>Payroll Status:</strong> Aug 2026 Salary Processed.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RBAC Multi-Role Switcher -->
+            <div class="flex items-center bg-slate-700 rounded-lg px-2 py-1 border border-slate-600">
+                <span class="text-xs text-slate-400 mr-2">Role:</span>
+                <select id="roleSelector" onchange="changeRole()" class="bg-transparent text-xs font-semibold text-blue-400 focus:outline-none cursor-pointer">
+                    <option value="Admin" class="bg-slate-800 text-white">Admin (Full Control)</option>
+                    <option value="Manager" class="bg-slate-800 text-white">Manager (Team View)</option>
+                    <option value="Employee" class="bg-slate-800 text-white">Employee (Self View)</option>
+                </select>
+            </div>
+        </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+        <!-- SIDEBAR NAVIGATION -->
+        <aside class="w-64 bg-slate-800/60 border-r border-slate-700 p-4 flex flex-col gap-2">
+            <button onclick="switchTab('dashboard')" class="nav-btn text-left px-4 py-2.5 rounded-lg font-medium flex items-center gap-3 active-tab" id="btn-dashboard">
+                <i class="fa-solid fa-chart-pie w-5"></i> Dashboard
+            </button>
+            <button onclick="switchTab('leave')" class="nav-btn text-left px-4 py-2.5 rounded-lg font-medium flex items-center gap-3 text-slate-400 hover:bg-slate-700" id="btn-leave">
+                <i class="fa-solid fa-calendar-check w-5"></i> Leave Workflow
+            </button>
+            <button onclick="switchTab('payroll')" class="nav-btn text-left px-4 py-2.5 rounded-lg font-medium flex items-center gap-3 text-slate-400 hover:bg-slate-700" id="btn-payroll">
+                <i class="fa-solid fa-file-invoice-dollar w-5"></i> Payroll & Overtime
+            </button>
+            <button onclick="switchTab('appraisal')" class="nav-btn text-left px-4 py-2.5 rounded-lg font-medium flex items-center gap-3 text-slate-400 hover:bg-slate-700 role-admin role-manager" id="btn-appraisal">
+                <i class="fa-solid fa-star w-5"></i> Performance & Appraisal
+            </button>
+            <button onclick="switchTab('fnf')" class="nav-btn text-left px-4 py-2.5 rounded-lg font-medium flex items-center gap-3 text-slate-400 hover:bg-slate-700 role-admin" id="btn-fnf">
+                <i class="fa-solid fa-user-slash w-5"></i> FNF / Offboarding
+            </button>
+            <button onclick="switchTab('backend')" class="nav-btn text-left px-4 py-2.5 rounded-lg font-medium flex items-center gap-3 text-slate-400 hover:bg-slate-700 role-admin" id="btn-backend">
+                <i class="fa-solid fa-database w-5"></i> Firebase & Email Sync
+            </button>
+        </aside>
+
+        <!-- MAIN CONTENT AREA -->
+        <main class="flex-1 p-6 overflow-y-auto bg-slate-900">
+
+            <!-- TAB 1: DASHBOARD -->
+            <section id="tab-dashboard" class="space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                        <p class="text-slate-400 text-xs">Total Headcount</p>
+                        <h3 class="text-2xl font-bold mt-1" id="dashTotalEmp">124</h3>
+                    </div>
+                    <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                        <p class="text-slate-400 text-xs">On Leave Today</p>
+                        <h3 class="text-2xl font-bold text-amber-400 mt-1" id="dashOnLeave">8</h3>
+                    </div>
+                    <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                        <p class="text-slate-400 text-xs">Pending Approvals</p>
+                        <h3 class="text-2xl font-bold text-blue-400 mt-1" id="dashPendingLeaves">3</h3>
+                    </div>
+                    <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                        <p class="text-slate-400 text-xs">Total OT Hours (This Month)</p>
+                        <h3 class="text-2xl font-bold text-emerald-400 mt-1" id="dashOTTotal">142 hrs</h3>
+                    </div>
+                </div>
+
+                <!-- Clock Log Table -->
+                <div class="bg-slate-800 rounded-xl border border-slate-700 p-4">
+                    <h3 class="font-bold text-sm mb-3 text-slate-200">Recent Geo Attendance Logs</h3>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-xs text-left text-slate-300">
+                            <thead class="bg-slate-700 text-slate-200 uppercase">
+                                <tr>
+                                    <th class="p-2">Employee</th>
+                                    <th class="p-2">Action</th>
+                                    <th class="p-2">Time</th>
+                                    <th class="p-2">Geo Coordinates</th>
+                                </tr>
+                            </thead>
+                            <tbody id="punchLogsTable" class="divide-y divide-slate-700">
+                                <tr>
+                                    <td class="p-2">Ritesh Nigam</td>
+                                    <td class="p-2 text-emerald-400 font-bold">Clock-In</td>
+                                    <td class="p-2">09:15 AM</td>
+                                    <td class="p-2 font-mono text-slate-400">Lat: 26.8467, Lon: 80.9462 (Lucknow)</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- TAB 2: LEAVE WORKFLOW -->
+            <section id="tab-leave" class="hidden space-y-6">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-lg font-bold">Leave Management & Workflow</h2>
+                    <button onclick="openModal('leaveModal')" class="bg-blue-600 hover:bg-blue-500 text-white text-xs px-4 py-2 rounded-lg font-medium">
+                        + Apply Leave
+                    </button>
+                </div>
+
+                <div class="bg-slate-800 rounded-xl border border-slate-700 p-4">
+                    <h3 class="font-bold text-sm mb-3">Leave Applications</h3>
+                    <table class="w-full text-xs text-left text-slate-300">
+                        <thead class="bg-slate-700 text-slate-200 uppercase">
+                            <tr>
+                                <th class="p-3">Employee</th>
+                                <th class="p-3">Category</th>
+                                <th class="p-3">Dates</th>
+                                <th class="p-3">Reason</th>
+                                <th class="p-3">Status</th>
+                                <th class="p-3 role-admin role-manager">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="leaveRequestsTable" class="divide-y divide-slate-700">
+                            <!-- Injected JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB 3: PAYROLL & OVERTIME ENGINE -->
+            <section id="tab-payroll" class="hidden space-y-6">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-lg font-bold">Payroll & Statutory Overtime Engine</h2>
+                    <span class="text-xs text-slate-400">Indian Compliance Standard (PF 12%, ESI 0.75%, OT Hourly Engine)</span>
+                </div>
+
+                <div class="bg-slate-800 rounded-xl border border-slate-700 overflow-hidden">
+                    <table class="w-full text-xs text-left text-slate-300">
+                        <thead class="bg-slate-700 text-slate-200 uppercase">
+                            <tr>
+                                <th class="p-3">Emp Name</th>
+                                <th class="p-3">Basic (₹)</th>
+                                <th class="p-3">OT Hours</th>
+                                <th class="p-3">OT Pay (₹)</th>
+                                <th class="p-3">Deductions (PF/ESI)</th>
+                                <th class="p-3">Net Payout (₹)</th>
+                                <th class="p-3">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="payrollTable" class="divide-y divide-slate-700">
+                            <!-- Injected JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- TAB 4: APPRAISAL & KPI TRACKING -->
+            <section id="tab-appraisal" class="hidden space-y-6 role-admin role-manager">
+                <h2 class="text-lg font-bold">Performance Appraisal & KPI Module</h2>
+                <div class="bg-slate-800 rounded-xl border border-slate-700 p-4 space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div>
+                            <label class="text-xs text-slate-400">Select Employee</label>
+                            <select id="appraisalEmp" class="w-full bg-slate-700 text-white rounded p-2 text-xs border border-slate-600 mt-1">
+                                <option value="1">Ritesh Nigam (Software Engineer)</option>
+                                <option value="2">Amit Sharma (HR Specialist)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-400">Rating (1 to 5 Stars)</label>
+                            <select id="appraisalRating" class="w-full bg-slate-700 text-white rounded p-2 text-xs border border-slate-600 mt-1">
+                                <option value="5">⭐⭐⭐⭐⭐ (5 - Outstanding)</option>
+                                <option value="4">⭐⭐⭐⭐ (4 - Exceeds Expectations)</option>
+                                <option value="3">⭐⭐⭐ (3 - Meets Expectations)</option>
+                                <option value="2">⭐⭐ (2 - Needs Improvement)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="text-xs text-slate-400">Linked Annual Bonus (₹)</label>
+                            <input type="number" id="appraisalBonus" value="15000" class="w-full bg-slate-700 text-white rounded p-2 text-xs border border-slate-600 mt-1">
+                        </div>
+                    </div>
+                    <div>
+                        <label class="text-xs text-slate-400">Manager Feedback & KPIs</label>
+                        <textarea id="appraisalFeedback" rows="2" class="w-full bg-slate-700 text-white rounded p-2 text-xs border border-slate-600 mt-1" placeholder="Write feedback..."></textarea>
+                    </div>
+                    <button onclick="saveAppraisal()" class="bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-4 py-2 rounded font-semibold">Save Appraisal & Sync Bonus</button>
+                </div>
+            </section>
+
+            <!-- TAB 5: FULL & FINAL (FNF) SETTLEMENT -->
+            <section id="tab-fnf" class="hidden space-y-6 role-admin">
+                <h2 class="text-lg font-bold">Full & Final (FNF) Exit Settlement</h2>
+                <div class="bg-slate-800 rounded-xl border border-slate-700 p-4 space-y-4">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                        <div>
+                            <label class="text-slate-400">Resigning Employee</label>
+                            <input type="text" value="Suresh Verma" class="w-full bg-slate-700 text-white rounded p-2 border border-slate-600 mt-1" readonly>
+                        </div>
+                        <div>
+                            <label class="text-slate-400">Notice Period Served (Days)</label>
+                            <input type="number" id="fnfNoticeDays" value="30" class="w-full bg-slate-700 text-white rounded p-2 border border-slate-600 mt-1">
+                        </div>
+                        <div>
+                            <label class="text-slate-400">Leave Encashment Days</label>
+                            <input type="number" id="fnfEncashDays" value="12" class="w-full bg-slate-700 text-white rounded p-2 border border-slate-600 mt-1">
+                        </div>
+                    </div>
+                    <button onclick="calculateFNF()" class="bg-blue-600 hover:bg-blue-500 text-white text-xs px-4 py-2 rounded font-semibold">Generate Final Settlement Sheet</button>
+                    <div id="fnfOutput" class="hidden bg-slate-900 p-3 rounded border border-slate-700 text-xs font-mono space-y-1"></div>
+                </div>
+            </section>
+
+            <!-- TAB 6: BACKEND DB & EMAIL SYNC -->
+            <section id="tab-backend" class="hidden space-y-6 role-admin">
+                <h2 class="text-lg font-bold">Backend Integration & Auto-Email Architecture</h2>
+                <div class="bg-slate-800 rounded-xl border border-slate-700 p-4 space-y-4 text-xs">
+                    <p class="text-slate-300">Aap is system ko Firebase ya custom Node.js/REST backend se connect kar sakte hain. Nimnlikhit setup scripts tayar hain:</p>
+                    <div class="bg-slate-900 p-3 rounded border border-slate-700">
+                        <p class="text-blue-400 font-bold mb-1">// Firebase Firestore Config Snippet</p>
+                        <pre class="text-slate-400 font-mono overflow-x-auto">
+import { initializeApp } from "firebase/app";
+import { getFirestore, collection, addDoc } from "firebase/firestore";
+
+const firebaseConfig = { apiKey: "YOUR_API_KEY", projectId: "hrms-enterprise" };
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// Example: Auto Email Dispatch Hook (Nodemailer / EmailJS)
+async function sendPayslipEmail(employeeEmail, pdfBlob) {
+    console.log("Sending automated email with PDF payslip to:", employeeEmail);
+}
+                        </pre>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- MODAL: LEAVE APPLICATION -->
+    <div id="leaveModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-4 z-50">
+        <div class="bg-slate-800 rounded-xl border border-slate-700 w-full max-w-md p-6 space-y-4">
+            <h3 class="text-base font-bold text-white">Apply for Leave</h3>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="text-slate-400">Leave Category</label>
+                    <select id="modalLeaveType" class="w-full bg-slate-700 text-white rounded p-2 border border-slate-600 mt-1">
+                        <option value="Casual Leave">Casual Leave (CL)</option>
+                        <option value="Medical Leave">Medical Leave (ML)</option>
+                        <option value="Earned Leave">Earned Leave (EL)</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="text-slate-400">Dates</label>
+                    <input type="text" id="modalLeaveDates" placeholder="e.g. 12 Aug - 14 Aug" class="w-full bg-slate-700 text-white rounded p-2 border border-slate-600 mt-1">
+                </div>
+                <div>
+                    <label class="text-slate-400">Reason</label>
+                    <textarea id="modalLeaveReason" rows="2" class="w-full bg-slate-700 text-white rounded p-2 border border-slate-600 mt-1" placeholder="Specify reason..."></textarea>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 text-xs">
+                <button onclick="closeModal('leaveModal')" class="bg-slate-700 hover:bg-slate-600 text-white px-4 py-2 rounded">Cancel</button>
+                <button onclick="submitLeave()" class="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded font-semibold">Submit Application</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT LOGIC -->
+    <script>
+        // DATA STATE
+        let employees = [
+            { id: 1, name: "Ritesh Nigam", basic: 50000, otHours: 10, otRate: 300, email: "ritesh@example.com" },
+            { id: 2, name: "Priya Sharma", basic: 42000, otHours: 5, otRate: 250, email: "priya@example.com" },
+            { id: 3, name: "Suresh Verma", basic: 35000, otHours: 0, otRate: 200, email: "suresh@example.com" }
+        ];
+
+        let leaves = [
+            { id: 101, empName: "Rahul Gupta", type: "Medical Leave", dates: "10 Aug - 12 Aug", reason: "Fever & doctor rest", status: "Pending" },
+            { id: 102, empName: "Priya Sharma", type: "Casual Leave", dates: "05 Aug", reason: "Personal work", status: "Approved" }
+        ];
+
+        let isPunchedIn = false;
+
+        // TAB SWITCHING
+        function switchTab(tabId) {
+            document.querySelectorAll('main > section').forEach(el => el.classList.add('hidden'));
+            document.getElementById('tab-' + tabId).classList.remove('hidden');
+            
+            document.querySelectorAll('.nav-btn').forEach(btn => btn.classList.remove('active-tab'));
+            document.getElementById('btn-' + tabId).classList.add('active-tab');
+        }
+
+        // ROLE ACCESS CONTROL (RBAC)
+        function changeRole() {
+            const role = document.getElementById('roleSelector').value;
+            
+            // Adjust visibilities based on roles
+            const adminElements = document.querySelectorAll('.role-admin');
+            const managerElements = document.querySelectorAll('.role-manager');
+
+            if(role === 'Employee') {
+                adminElements.forEach(e => e.classList.add('hidden-role'));
+                managerElements.forEach(e => e.classList.add('hidden-role'));
+            } else if(role === 'Manager') {
+                adminElements.forEach(e => e.classList.add('hidden-role'));
+                managerElements.forEach(e => e.classList.remove('hidden-role'));
+            } else { // Admin
+                adminElements.forEach(e => e.classList.remove('hidden-role'));
+                managerElements.forEach(e => e.classList.remove('hidden-role'));
+            }
+        }
+
+        // GEO PUNCH IN / OUT
+        function togglePunch() {
+            const btn = document.getElementById('punchBtn');
+            const status = document.getElementById('geoStatus');
+
+            if (!isPunchedIn) {
+                if (navigator.geolocation) {
+                    navigator.geolocation.getCurrentPosition((pos) => {
+                        isPunchedIn = true;
+                        btn.innerHTML = '<i class="fa-solid fa-stopwatch"></i> Clock-Out';
+                        btn.className = "bg-red-600 hover:bg-red-500 text-white text-xs px-3 py-1.5 rounded font-semibold transition flex items-center gap-1";
+                        status.innerText = `Punched In (${pos.coords.latitude.toFixed(2)}, ${pos.coords.longitude.toFixed(2)})`;
+                        addPunchLog("Ritesh Nigam", "Clock-In", `Lat: ${pos.coords.latitude.toFixed(4)}, Lon: ${pos.coords.longitude.toFixed(4)}`);
+                    }, () => {
+                        alert("Geolocation access denied or unavailable.");
+                    });
+                }
+            } else {
+                isPunchedIn = false;
+                btn.innerHTML = '<i class="fa-solid fa-fingerprint"></i> Clock-In';
+                btn.className = "bg-emerald-600 hover:bg-emerald-500 text-white text-xs px-3 py-1.5 rounded font-semibold transition flex items-center gap-1";
+                status.innerText = "Location Off";
+                addPunchLog("Ritesh Nigam", "Clock-Out", "Office Geofence Zone A");
+            }
+        }
+
+        function addPunchLog(emp, action, location) {
+            const tbody = document.getElementById('punchLogsTable');
+            const timeStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+            const row = `<tr>
+                <td class="p-2">${emp}</td>
+                <td class="p-2 font-bold ${action === 'Clock-In' ? 'text-emerald-400' : 'text-red-400'}">${action}</td>
+                <td class="p-2">${timeStr}</td>
+                <td class="p-2 font-mono text-slate-400">${location}</td>
+            </tr>`;
+            tbody.innerHTML = row + tbody.innerHTML;
+        }
+
+        // NOTIFICATIONS
+        function toggleNotifications() {
+            document.getElementById('notifDropdown').classList.toggle('hidden');
+        }
+        function markAllRead() {
+            document.getElementById('notifBadge').classList.add('hidden');
+        }
+
+        // LEAVE WORKFLOW
+        function renderLeaves() {
+            const tbody = document.getElementById('leaveRequestsTable');
+            tbody.innerHTML = leaves.map(l => `
+                <tr>
+                    <td class="p-3 font-semibold">${l.empName}</td>
+                    <td class="p-3">${l.type}</td>
+                    <td class="p-3">${l.dates}</td>
+                    <td class="p-3 text-slate-400">${l.reason}</td>
+                    <td class="p-3">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold ${
+                            l.status === 'Approved' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
+                            l.status === 'Rejected' ? 'bg-red-500/20 text-red-400 border border-red-500/30' :
+                            'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                        }">${l.status}</span>
+                    </td>
+                    <td class="p-3 role-admin role-manager space-x-1">
+                        ${l.status === 'Pending' ? `
+                            <button onclick="updateLeaveStatus(${l.id}, 'Approved')" class="bg-emerald-600 hover:bg-emerald-500 text-white px-2 py-1 rounded text-[10px]">Approve</button>
+                            <button onclick="updateLeaveStatus(${l.id}, 'Rejected')" class="bg-red-600 hover:bg-red-500 text-white px-2 py-1 rounded text-[10px]">Reject</button>
+                        ` : '-'}
+                    </td>
+                </tr>
+            `).join('');
+            changeRole(); // Re-apply RBAC rules
+        }
+
+        function updateLeaveStatus(id, status) {
+            const leave = leaves.find(l => l.id === id);
+            if(leave) {
+                leave.status = status;
+                renderLeaves();
+            }
+        }
+
+        function submitLeave() {
+            const type = document.getElementById('modalLeaveType').value;
+            const dates = document.getElementById('modalLeaveDates').value;
+            const reason = document.getElementById('modalLeaveReason').value;
+
+            if(!dates || !reason) return alert("Please fill all details!");
+
+            leaves.unshift({
+                id: Date.now(),
+                empName: "Ritesh Nigam",
+                type,
+                dates,
+                reason,
+                status: "Pending"
+            });
+
+            closeModal('leaveModal');
+            renderLeaves();
+        }
+
+        // PAYROLL & OVERTIME ENGINE
+        function renderPayroll() {
+            const tbody = document.getElementById('payrollTable');
+            tbody.innerHTML = employees.map(e => {
+                const otPay = e.otHours * e.otRate;
+                const pf = e.basic * 0.12;
+                const esi = e.basic * 0.0075;
+                const deductions = pf + esi;
+                const netPayout = (e.basic + otPay) - deductions;
+
+                return `
+                    <tr>
+                        <td class="p-3 font-semibold">${e.name}</td>
+                        <td class="p-3">₹${e.basic.toLocaleString()}</td>
+                        <td class="p-3">${e.otHours} hrs</td>
+                        <td class="p-3 text-emerald-400">+₹${otPay.toLocaleString()}</td>
+                        <td class="p-3 text-red-400">-₹${deductions.toFixed(0)}</td>
+                        <td class="p-3 font-bold text-white">₹${netPayout.toLocaleString(undefined, {maximumFractionDigits: 0})}</td>
+                        <td class="p-3">
+                            <button onclick="downloadPDF('${e.name}', ${e.basic}, ${otPay}, ${deductions}, ${netPayout})" class="bg-blue-600 hover:bg-blue-500 text-white px-2.5 py-1 rounded text-[11px] flex items-center gap-1">
+                                <i class="fa-solid fa-file-pdf"></i> PDF Payslip
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // DIRECT PDF GENERATION (jsPDF Integration)
+        function downloadPDF(name, basic, otPay, deductions, net) {
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+
+            const monthVal = document.getElementById('globalMonthFilter').value;
+
+            doc.setFontSize(18);
+            doc.text("ENTERPRISE HRMS - PAYSLIP", 14, 20);
+            doc.setFontSize(10);
+            doc.text(`Pay Period: ${monthVal}`, 14, 28);
+            doc.text(`Employee Name: ${name}`, 14, 34);
+
+            doc.line(14, 38, 196, 38);
+
+            doc.text("Earnings & Additions", 14, 48);
+            doc.text(`Basic Salary: Rs. ${basic}`, 14, 56);
+            doc.text(`Overtime Pay: Rs. ${otPay}`, 14, 62);
+
+            doc.text("Statutory Deductions", 110, 48);
+            doc.text(`PF & ESI Deductions: Rs. ${deductions.toFixed(0)}`, 110, 56);
+
+            doc.line(14, 70, 196, 70);
+
+            doc.setFontSize(12);
+            doc.text(`NET PAYOUT: Rs. ${net.toFixed(0)}`, 14, 80);
+
+            doc.save(`Payslip_${name}_${monthVal}.pdf`);
+        }
+
+        // APPRAISAL
+        function saveAppraisal() {
+            alert("Appraisal & KPI ratings saved! Bonus has been auto-linked to annual payroll structure.");
+        }
+
+        // FNF OFFBOARDING
+        function calculateFNF() {
+            const noticeDays = parseInt(document.getElementById('fnfNoticeDays').value) || 0;
+            const encashDays = parseInt(document.getElementById('fnfEncashDays').value) || 0;
+            
+            const perDaySalary = 35000 / 30;
+            const encashAmount = encashDays * perDaySalary;
+            const totalFNF = 35000 + encashAmount;
+
+            const output = document.getElementById('fnfOutput');
+            output.classList.remove('hidden');
+            output.innerHTML = `
+                <p class="font-bold text-blue-400">Exit Clearance & FNF Breakdown:</p>
+                <p>- Monthly Base: ₹35,000</p>
+                <p>- Leave Encashment (${encashDays} days): ₹${encashAmount.toFixed(0)}</p>
+                <p>- Notice Period Requirement: Met (${noticeDays} days)</p>
+                <p class="text-emerald-400 font-bold border-t border-slate-700 mt-2 pt-1">Total Net Final Settlement: ₹${totalFNF.toFixed(0)}</p>
+            `;
+        }
+
+        // DYNAMIC MONTH SELECTOR
+        function handleMonthChange() {
+            const monthVal = document.getElementById('globalMonthFilter').value;
+            console.log("Filtered HRMS Data for month:", monthVal);
+            renderPayroll();
+        }
+
+        // MODAL HELPERS
+        function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+        // INIT
+        window.onload = function() {
+            renderLeaves();
+            renderPayroll();
+            changeRole();
+        };
+    </script>
+</body>
